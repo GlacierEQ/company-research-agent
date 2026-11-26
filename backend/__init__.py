@@ -1,10 +1,12 @@
 """Backend package for tavily-company-research."""
 
-import os
-import sys
-from pathlib import Path
 import logging
+import os
+from pathlib import Path
+
 from dotenv import load_dotenv
+
+from .graph import Graph
 
 # Set up logging
 logger = logging.getLogger(__name__)
@@ -21,12 +23,10 @@ else:
 if not os.getenv("TAVILY_API_KEY"):
     logger.warning("TAVILY_API_KEY environment variable is not set.")
 
-if not os.getenv("OPENAI_API_KEY"):
-    logger.warning("OPENAI_API_KEY environment variable is not set.")
-
-if not os.getenv("GEMINI_API_KEY"):
-    logger.warning("GEMINI_API_KEY environment variable is not set.")
-
-from .graph import Graph
+if not (os.getenv("OPENROUTER_API_KEY") or os.getenv("OPENAI_API_KEY")):
+    logger.warning(
+        "Neither OPENROUTER_API_KEY nor OPENAI_API_KEY is set. "
+        "Research will require an OpenRouter key supplied from the UI settings."
+    )
 
 __all__ = ["Graph"]

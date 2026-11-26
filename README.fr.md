@@ -1,9 +1,9 @@
- [![en](https://img.shields.io/badge/lang-en-red.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.md)
-[![zh](https://img.shields.io/badge/lang-zh-green.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.zh.md)
-[![fr](https://img.shields.io/badge/lang-fr-blue.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.fr.md)
-[![es](https://img.shields.io/badge/lang-es-yellow.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.es.md)
-[![jp](https://img.shields.io/badge/lang-jp-orange.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.jp.md)
-[![kr](https://img.shields.io/badge/lang-ko-purple.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.kr.md)
+ [![en](https://img.shields.io/badge/lang-en-red.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.md)
+[![zh](https://img.shields.io/badge/lang-zh-green.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.zh.md)
+[![fr](https://img.shields.io/badge/lang-fr-blue.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.fr.md)
+[![es](https://img.shields.io/badge/lang-es-yellow.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.es.md)
+[![jp](https://img.shields.io/badge/lang-jp-orange.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.jp.md)
+[![kr](https://img.shields.io/badge/lang-ko-purple.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.kr.md)
 
 
 # Agent de Recherche d'Entreprise 🔍
@@ -20,11 +20,9 @@ https://github.com/user-attachments/assets/0e373146-26a7-4391-b973-224ded3182a9
 
 - **Recherche Multi-Sources** : Récupère des données de diverses sources, y compris les sites web d'entreprise, articles de presse, rapports financiers et analyses sectorielles
 - **Filtrage de contenu par IA** : Utilise le score de pertinence de Tavily pour la curation du contenu
-- **Streaming en temps réel** : Utilise les WebSockets pour diffuser l'avancement et les résultats de la recherche en temps réel
-- **Architecture à double modèle** :
-  - Gemini 2.0 Flash pour la synthèse de recherche à large contexte
-  - GPT-4.1 pour la mise en forme et l'édition précises du rapport
-- **Frontend React moderne** : Interface réactive avec mises à jour en temps réel, suivi de progression et options de téléchargement
+- **Traitement Asynchrone** : Architecture efficace basée sur le polling pour suivre la progression de la recherche
+- **Choix flexible du modèle** : Utilisez n'importe quel modèle OpenRouter sélectionné dans les Paramètres, ou des clés OpenAI/Gemini directes en solution de repli
+- **Frontend React moderne** : Interface réactive avec suivi de progression et options de téléchargement
 - **Architecture modulaire** : Construite autour d'un pipeline de nœuds spécialisés de recherche et de traitement
 
 ## Cadre Agentique
@@ -42,32 +40,23 @@ La plateforme suit un cadre agentique avec des nœuds spécialisés qui traitent
 2. **Nœuds de Traitement** :
    - `Collector` : Agrège les données de recherche de tous les analyseurs
    - `Curator` : Met en œuvre le filtrage de contenu et le scoring de pertinence
-   - `Briefing` : Génère des synthèses par catégorie à l'aide de Gemini 2.0 Flash
-   - `Editor` : Compile et met en forme les synthèses dans un rapport final avec GPT-4.1-mini
+   - `Briefing` : Génère des synthèses par catégorie à l'aide du modèle sélectionné
+   - `Editor` : Compile et met en forme les synthèses dans un rapport final avec le modèle sélectionné
 
    ![web ui](<static/agent-flow.png>)
 
 ### Architecture de Génération de Contenu
 
-La plateforme exploite des modèles distincts pour des performances optimales :
+Toutes les étapes LLM (génération des requêtes par les chercheurs, `Briefing` et `Editor`) utilisent un seul et même modèle. Le fournisseur est choisi dans `backend/llm.py` :
 
-1. **Gemini 2.0 Flash** (`briefing.py`) :
-   - Gère la synthèse de recherche à large contexte
-   - Excelle dans le traitement et le résumé de grands volumes de données
-   - Utilisé pour générer les synthèses initiales par catégorie
-   - Efficace pour maintenir le contexte sur plusieurs documents
+1. **OpenRouter** (recommandé) :
+   - Activé lorsqu'une clé OpenRouter est disponible (`OPENROUTER_API_KEY` dans le `.env` du backend, ou collée dans le panneau Paramètres de l'application)
+   - Chaque étape utilise le modèle OpenRouter sélectionné dans les Paramètres
+   - Modèle par défaut : `google/gemini-3.8-flash`, modifiable via `OPENROUTER_MODEL`
 
-2. **GPT-4.1 mini** (`editor.py`) :
-   - Spécialisé dans la mise en forme et l'édition précises
-   - Gère la structure markdown et la cohérence
-   - Supérieur pour suivre des instructions de formatage exactes
-   - Utilisé pour :
-     - Compilation du rapport final
-     - Déduplication du contenu
-     - Mise en forme markdown
-     - Streaming du rapport en temps réel
-
-Cette approche combine la capacité de Gemini à gérer de larges fenêtres de contexte avec la précision de GPT-4.1-mini pour le respect des consignes de formatage.
+2. **Clés directes** (repli) :
+   - Sans clé OpenRouter, le backend utilise `OPENAI_API_KEY` (modèles GPT)
+   - Gemini 2.5 Flash est utilisé pour les synthèses uniquement si `GEMINI_API_KEY` est défini ; une clé Gemini n'est plus obligatoire
 
 ### Système de Curation de Contenu
 
@@ -83,46 +72,32 @@ La plateforme utilise un système de filtrage de contenu dans `curator.py` :
    - Le contenu est normalisé et nettoyé
    - Les URLs sont dédupliquées et standardisées
    - Les documents sont triés par score de pertinence
-   - Les mises à jour de progression sont envoyées en temps réel via WebSocket
+   - La recherche s'exécute de manière asynchrone en arrière-plan
 
-### Système de Communication en Temps Réel
+### Architecture Backend
 
-La plateforme implémente un système de communication en temps réel basé sur WebSocket :
+La plateforme implémente un système de communication simple basé sur le polling :
 
 ![web ui](<static/ui-2.png>)
 
 1. **Implémentation Backend** :
-   - Utilise le support WebSocket de FastAPI
-   - Maintient des connexions persistantes par tâche de recherche
-   - Envoie des mises à jour structurées pour divers événements :
-     ```python
-     await websocket_manager.send_status_update(
-         job_id=job_id,
-         status="processing",
-         message=f"Génération du briefing {category}",
-         result={
-             "step": "Briefing",
-             "category": category,
-             "total_docs": len(docs)
-         }
-     )
-     ```
-
+   - Utilise FastAPI avec support asynchrone
+   - Les tâches de recherche s'exécutent en arrière-plan
+   - Les résultats sont stockés et accessibles via des endpoints REST
+   - Suivi simple de l'état des tâches
+   
 2. **Intégration Frontend** :
-   - Les composants React s'abonnent aux mises à jour WebSocket
-   - Les mises à jour sont traitées et affichées en temps réel
-   - Différents composants UI gèrent des types d'updates spécifiques :
-     - Progression de la génération de requête
-     - Statistiques de curation de documents
-     - Statut de complétion des briefings
-     - Progression de la génération du rapport
+   - Le frontend React soumet des demandes de recherche
+   - Reçoit un job_id pour le suivi
+   - Effectue un polling sur l'endpoint `/research/{job_id}/report`
+   - Affiche le rapport final une fois terminé
 
-3. **Types de Statut** :
-   - `query_generating` : Mises à jour de création de requête en temps réel
-   - `document_kept` : Progression de la curation de documents
-   - `briefing_start/complete` : Statut de génération des briefings
-   - `report_chunk` : Streaming de la génération du rapport
-   - `curation_complete` : Statistiques finales des documents
+3. **Endpoints de l'API** :
+   - `POST /research` : Soumettre une nouvelle demande de recherche (accepte en option `openrouter_api_key` et `model`)
+   - `GET /research/{job_id}/report` : Polling pour le rapport terminé
+   - `POST /generate-pdf` : Générer un PDF du contenu du rapport
+   - `GET /models` : Lister les modèles texte OpenRouter (mis en cache pendant 1 heure)
+   - `GET /config` : Indiquer quelles clés LLM le serveur possède, ainsi que le modèle par défaut
 
 ## Configuration
 
@@ -132,8 +107,8 @@ La façon la plus simple de commencer est d'utiliser le script de configuration,
 
 1. Clonez le dépôt :
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. Rendez le script de configuration exécutable et lancez-le :
@@ -149,6 +124,7 @@ Le script de configuration va :
 - Créer éventuellement un environnement virtuel Python (recommandé)
 - Installer toutes les dépendances (Python et Node.js)
 - Vous guider dans la configuration de vos variables d'environnement
+- Vous demander votre clé OpenRouter (recommandée, peut être ignorée ; les clés OpenAI/Gemini ne sont demandées que si vous l'ignorez)
 - Démarrer éventuellement les serveurs backend et frontend
 
 > **💡 Conseil Pro** : Installez [uv](https://github.com/astral-sh/uv) pour une installation significativement plus rapide des paquets Python :
@@ -160,9 +136,10 @@ Le script de configuration va :
 Vous aurez besoin des clés API suivantes :
 
 - Clé API Tavily
-- Clé API Google Gemini
-- Clé API OpenAI
-- Clé API Google Maps
+- Clé API OpenRouter (recommandée — vous pouvez aussi la coller plus tard dans les Paramètres)
+- Clé API OpenAI (uniquement si vous n'utilisez pas OpenRouter)
+- Clé API Google Gemini (optionnel)
+- Clé API Google Maps (optionnel, uniquement pour l'autocomplétion des lieux)
 - URI MongoDB (optionnel)
 
 ### Configuration Manuelle
@@ -172,8 +149,8 @@ Si vous préférez configurer manuellement, suivez ces étapes :
 1. Clonez le dépôt :
 
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. Installez les dépendances backend :
@@ -213,8 +190,13 @@ Créez un fichier `.env` dans le répertoire racine du projet et ajoutez vos cl�
 
 ```env
 TAVILY_API_KEY=votre_clé_tavily
-GEMINI_API_KEY=votre_clé_gemini
-OPENAI_API_KEY=votre_clé_openai
+# Recommandé : une seule clé pour tous les modèles (ou collez une clé dans les Paramètres de l'application)
+OPENROUTER_API_KEY=votre_clé_openrouter
+# Modèle par défaut optionnel ; les utilisateurs peuvent toujours en choisir un autre dans les Paramètres
+# OPENROUTER_MODEL=anthropic/claude-sonnet-5.5
+# Alternative à OpenRouter : clés directes des fournisseurs
+# OPENAI_API_KEY=votre_clé_openai
+# GEMINI_API_KEY=votre_clé_gemini
 
 # Optionnel : Activez la persistance MongoDB
 # MONGODB_URI=votre_chaîne_de_connexion_mongodb
@@ -232,7 +214,6 @@ Puis, ouvrez `ui/.env` et ajoutez vos variables d'environnement frontend :
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 VITE_GOOGLE_MAPS_API_KEY=votre_clé_google_maps_ici
 ```
 
@@ -243,8 +224,8 @@ L'application peut être exécutée à l'aide de Docker et Docker Compose :
 1. Clonez le dépôt :
 
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. **Configuration des Variables d'Environnement** :
@@ -257,8 +238,13 @@ Créez un fichier `.env` dans le répertoire racine du projet et ajoutez vos cl�
 
 ```env
 TAVILY_API_KEY=votre_clé_tavily
-GEMINI_API_KEY=votre_clé_gemini
-OPENAI_API_KEY=votre_clé_openai
+# Recommandé : une seule clé pour tous les modèles (ou collez une clé dans les Paramètres de l'application)
+OPENROUTER_API_KEY=votre_clé_openrouter
+# Modèle par défaut optionnel ; les utilisateurs peuvent toujours en choisir un autre dans les Paramètres
+# OPENROUTER_MODEL=anthropic/claude-sonnet-5.5
+# Alternative à OpenRouter : clés directes des fournisseurs
+# OPENAI_API_KEY=votre_clé_openai
+# GEMINI_API_KEY=votre_clé_gemini
 
 # Optionnel : Activez la persistance MongoDB
 # MONGODB_URI=votre_chaîne_de_connexion_mongodb
@@ -276,7 +262,6 @@ Puis, ouvrez `ui/.env` et ajoutez vos variables d'environnement frontend :
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 VITE_GOOGLE_MAPS_API_KEY=votre_clé_google_maps_ici
 ```
 
@@ -326,6 +311,10 @@ npm run dev
 
 ## Utilisation
 
+### Choisir un modèle
+
+Cliquez sur le bouton du modèle en haut à droite de l'application pour ouvrir les **Paramètres**. Vous pouvez y coller une clé OpenRouter (stockée uniquement dans votre navigateur et envoyée avec chaque demande de recherche) et rechercher ou filtrer le catalogue complet des modèles OpenRouter par fournisseur. Le modèle sélectionné est utilisé pour toutes les étapes du pipeline de recherche. Sans clé OpenRouter, le backend se rabat sur `OPENAI_API_KEY` (avec Gemini pour les synthèses si `GEMINI_API_KEY` est défini).
+
 ### Développement Local
 
 1. Démarrez le serveur backend (choisissez une option) :
@@ -351,7 +340,6 @@ npm run dev
 
    Le backend sera disponible sur :
    - Point d'accès API : `http://localhost:8000`
-   - Point d'accès WebSocket : `ws://localhost:8000/research/ws/{job_id}`
 
 2. Démarrez le serveur de développement frontend :
 
@@ -364,24 +352,16 @@ npm run dev
 
 > **⚡ Note de Performance** : Si vous avez utilisé `uv` lors de l'installation, vous bénéficierez d'une installation de paquets et d'une résolution de dépendances significativement plus rapides. `uv` est un gestionnaire de paquets Python moderne écrit en Rust qui peut être 10 à 100 fois plus rapide que pip.
 
-### Options de Déploiement
+## Star History
 
-L'application peut être déployée sur diverses plateformes cloud. Voici quelques options courantes :
+<a href="https://www.star-history.com/?repos=guy-hartstein%2Fcompany-research-agent&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&theme=dark&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+ </picture>
+</a>
 
-#### AWS Elastic Beanstalk
+## Licence
 
-1. Installez l'EB CLI :
-
-   ```bash
-   pip install awsebcli
-   ```
-
-2. Initialisez l'application EB :
-
-   ```bash
-   eb init -p python-3.11 tavily-research
-   ```
-
-3. Créez et déployez :
-
-   ```
+Ce projet est distribué sous la licence Apache 2.0 - consultez le fichier [LICENSE](LICENSE) pour plus de détails.

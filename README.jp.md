@@ -1,9 +1,9 @@
- [![en](https://img.shields.io/badge/lang-en-red.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.md)
-[![zh](https://img.shields.io/badge/lang-zh-green.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.zh.md)
-[![fr](https://img.shields.io/badge/lang-fr-blue.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.fr.md)
-[![es](https://img.shields.io/badge/lang-es-yellow.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.es.md)
-[![jp](https://img.shields.io/badge/lang-jp-orange.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.jp.md)
-[![kr](https://img.shields.io/badge/lang-ko-purple.svg)](https://github.com/pogjester/company-research-agent/blob/main/README.kr.md)
+ [![en](https://img.shields.io/badge/lang-en-red.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.md)
+[![zh](https://img.shields.io/badge/lang-zh-green.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.zh.md)
+[![fr](https://img.shields.io/badge/lang-fr-blue.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.fr.md)
+[![es](https://img.shields.io/badge/lang-es-yellow.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.es.md)
+[![jp](https://img.shields.io/badge/lang-jp-orange.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.jp.md)
+[![kr](https://img.shields.io/badge/lang-ko-purple.svg)](https://github.com/guy-hartstein/company-research-agent/blob/main/README.kr.md)
 
 
 # 企業調査エージェント 🔍
@@ -20,11 +20,9 @@ https://github.com/user-attachments/assets/0e373146-26a7-4391-b973-224ded3182a9
 
 - **マルチソース調査**：企業ウェブサイト、ニュース記事、財務報告書、業界分析など、様々なソースからデータを取得
 - **AIによるコンテンツフィルタリング**：Tavilyの関連性スコアを使用したコンテンツキュレーション
-- **リアルタイムストリーミング**：WebSocketを使用して調査の進捗と結果をリアルタイムで配信
-- **デュアルモデルアーキテクチャ**：
-  - 大規模コンテキスト調査統合のためのGemini 2.0 Flash
-  - 精密なレポート書式設定と編集のためのGPT-4.1
-- **モダンなReactフロントエンド**：リアルタイム更新、進捗追跡、ダウンロードオプションを備えたレスポンシブインターフェース
+- **非同期処理**：調査の進捗を追跡するための効率的なポーリングベースアーキテクチャ
+- **柔軟なモデル選択**：設定パネルで選んだ[OpenRouter](https://openrouter.ai)の任意のモデルを使用可能。フォールバックとしてOpenAI/Geminiの直接キーにも対応
+- **モダンなReactフロントエンド**：進捗追跡とダウンロードオプションを備えたレスポンシブインターフェース
 - **モジュラーアーキテクチャ**：専門的な調査・処理ノードのパイプラインを中心に構築
 
 ## エージェントフレームワーク
@@ -42,32 +40,22 @@ https://github.com/user-attachments/assets/0e373146-26a7-4391-b973-224ded3182a9
 2. **処理ノード**：
    - `Collector`：すべてのアナライザーから調査データを集約
    - `Curator`：コンテンツフィルタリングと関連性スコアリングを実装
-   - `Briefing`：Gemini 2.0 Flashを使用してカテゴリ別の要約を生成
-   - `Editor`：GPT-4.1-miniで要約を最終レポートにコンパイル・書式設定
+   - `Briefing`：選択したモデルを使用してカテゴリ別の要約を生成
+   - `Editor`：選択したモデルで要約を最終レポートにコンパイル・書式設定
 
    ![web ui](<static/agent-flow.png>)
 
 ### コンテンツ生成アーキテクチャ
 
-このプラットフォームは最適なパフォーマンスのために異なるモデルを活用します：
+すべてのLLMステップ（調査ノードでのクエリ生成、`Briefing`、`Editor`）は1つのモデルを使用します。プロバイダーの選択は`backend/llm.py`で行われます：
 
-1. **Gemini 2.0 Flash** (`briefing.py`)：
-   - 大規模コンテキスト調査統合を処理
-   - 大量データの処理と要約に優れる
-   - カテゴリ別の初期要約生成に使用
-   - 複数文書にわたるコンテキスト維持に効率的
+1. **OpenRouter（推奨）**：
+   - OpenRouterキー（バックエンド`.env`の`OPENROUTER_API_KEY`、またはアプリの設定パネルで貼り付けたキー）がある場合、すべてのステップで設定パネルで選択したOpenRouterモデルを使用
+   - デフォルトモデルは`google/gemini-3.8-flash`で、`OPENROUTER_MODEL`で変更可能
 
-2. **GPT-4.1 mini** (`editor.py`)：
-   - 精密な書式設定と編集に特化
-   - Markdown構造と一貫性を処理
-   - 正確な書式設定指示の遵守に優れる
-   - 以下に使用：
-     - 最終レポートのコンパイル
-     - コンテンツの重複除去
-     - Markdown書式設定
-     - リアルタイムレポートストリーミング
-
-このアプローチは、Geminiの大規模コンテキストウィンドウ処理能力とGPT-4.1-miniの書式設定指示精度を組み合わせます。
+2. **フォールバック**：
+   - OpenRouterキーがない場合は`OPENAI_API_KEY`（GPTモデル）を使用
+   - `GEMINI_API_KEY`が設定されている場合のみ、要約生成にGemini 2.5 Flashを使用（Geminiキーは必須ではありません）
 
 ### コンテンツキュレーションシステム
 
@@ -83,46 +71,32 @@ https://github.com/user-attachments/assets/0e373146-26a7-4391-b973-224ded3182a9
    - コンテンツは正規化・クリーニングされます
    - URLは重複除去・標準化されます
    - 文書は関連性スコアでソートされます
-   - 進捗更新はWebSocket経由でリアルタイム送信されます
+   - 調査はバックグラウンドで非同期実行されます
 
-### リアルタイム通信システム
+### バックエンドアーキテクチャ
 
-このプラットフォームはWebSocketベースのリアルタイム通信システムを実装します：
+プラットフォームはポーリングベースのシンプルな通信システムを実装します：
 
 ![web ui](<static/ui-2.png>)
 
 1. **バックエンド実装**：
-   - FastAPIのWebSocketサポートを使用
-   - 調査タスクごとに永続的な接続を維持
-   - 様々なイベントに対して構造化された更新を送信：
-     ```python
-     await websocket_manager.send_status_update(
-         job_id=job_id,
-         status="processing",
-         message=f"{category}ブリーフィング生成中",
-         result={
-             "step": "Briefing",
-             "category": category,
-             "total_docs": len(docs)
-         }
-     )
-     ```
-
+   - 非同期サポート付きのFastAPIを使用
+   - 調査タスクはバックグラウンドで実行
+   - 結果はRESTエンドポイント経由で保存・アクセス
+   - シンプルなジョブステータス追跡
+   
 2. **フロントエンド統合**：
-   - ReactコンポーネントがWebSocket更新を購読
-   - 更新はリアルタイムで処理・表示されます
-   - 異なるUIコンポーネントが特定の更新タイプを処理：
-     - クエリ生成進捗
-     - 文書キュレーション統計
-     - ブリーフィング完了ステータス
-     - レポート生成進捗
+   - Reactフロントエンドが調査リクエストを送信
+   - 追跡用のjob_idを受信
+   - `/research/{job_id}/report`エンドポイントをポーリング
+   - 完了時に最終レポートを表示
 
-3. **ステータスタイプ**：
-   - `query_generating`：リアルタイムクエリ作成更新
-   - `document_kept`：文書キュレーション進捗
-   - `briefing_start/complete`：ブリーフィング生成ステータス
-   - `report_chunk`：レポート生成ストリーミング
-   - `curation_complete`：最終文書統計
+3. **APIエンドポイント**：
+   - `POST /research`：新しい調査リクエストの送信（オプションで`openrouter_api_key`と`model`を指定可能）
+   - `GET /models`：OpenRouterで利用可能なテキストモデルの一覧（1時間キャッシュ）
+   - `GET /config`：サーバーに設定済みのLLMキーとデフォルトモデルを返す
+   - `GET /research/{job_id}/report`：完了したレポートのポーリング
+   - `POST /generate-pdf`：レポートコンテンツからPDFを生成
 
 ## セットアップ
 
@@ -132,8 +106,8 @@ https://github.com/user-attachments/assets/0e373146-26a7-4391-b973-224ded3182a9
 
 1. リポジトリをクローン：
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. セットアップスクリプトを実行可能にして実行：
@@ -148,7 +122,7 @@ chmod +x setup.sh
 - 必要なPythonとNode.jsのバージョンを確認
 - Python仮想環境を作成（推奨）
 - すべての依存関係をインストール（PythonとNode.js）
-- 環境変数の設定をガイド
+- 環境変数の設定をガイド（TavilyキーとOpenRouterキーを入力。OpenRouterキーをスキップした場合のみOpenAI/Geminiキーを確認）
 - バックエンドとフロントエンドサーバーを起動（オプション）
 
 > **💡 プロのヒント**: [uv](https://github.com/astral-sh/uv)をインストールすることで、Pythonパッケージの大幅に高速なインストールが可能になります：
@@ -159,9 +133,10 @@ chmod +x setup.sh
 
 以下のAPIキーが必要です：
 - Tavily APIキー
-- Google Gemini APIキー
-- OpenAI APIキー
-- Google Maps APIキー
+- OpenRouter APIキー（推奨。後からアプリの設定パネルで貼り付けることも可能）
+- OpenAI APIキー（OpenRouterを使用しない場合のみ）
+- Google Gemini APIキー（オプション）
+- Google Maps APIキー（オプション。所在地の自動補完にのみ使用）
 - MongoDB URI（オプション）
 
 ### 手動セットアップ
@@ -170,8 +145,8 @@ chmod +x setup.sh
 
 1. リポジトリをクローン：
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. バックエンド依存関係をインストール：
@@ -209,8 +184,13 @@ npm install
 
 ```env
 TAVILY_API_KEY=your_tavily_key
-GEMINI_API_KEY=your_gemini_key
-OPENAI_API_KEY=your_openai_key
+# 推奨：すべてのモデルに使える1つのキー（代わりにアプリの設定パネルでキーを貼り付けることも可能）
+OPENROUTER_API_KEY=your_openrouter_key
+# オプションのデフォルトモデル。ユーザーは設定パネルで別のモデルを選択可能
+# OPENROUTER_MODEL=anthropic/claude-sonnet-5.5
+# OpenRouterの代替：各プロバイダーの直接キー
+# OPENAI_API_KEY=your_openai_key
+# GEMINI_API_KEY=your_gemini_key
 
 # オプション：MongoDB永続化を有効化
 # MONGODB_URI=your_mongodb_connection_string
@@ -228,7 +208,6 @@ cp ui/.env.development.example ui/.env
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
 ```
 
@@ -238,8 +217,8 @@ VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
 
 1. リポジトリをクローン：
 ```bash
-git clone https://github.com/pogjester/tavily-company-research.git
-cd tavily-company-research
+git clone https://github.com/guy-hartstein/company-research-agent.git
+cd company-research-agent
 ```
 
 2. **環境変数の設定**：
@@ -252,8 +231,13 @@ Docker設定は2つの個別の`.env`ファイルを使用します。
 
 ```env
 TAVILY_API_KEY=your_tavily_key
-GEMINI_API_KEY=your_gemini_key
-OPENAI_API_KEY=your_openai_key
+# 推奨：すべてのモデルに使える1つのキー（代わりにアプリの設定パネルでキーを貼り付けることも可能）
+OPENROUTER_API_KEY=your_openrouter_key
+# オプションのデフォルトモデル。ユーザーは設定パネルで別のモデルを選択可能
+# OPENROUTER_MODEL=anthropic/claude-sonnet-5.5
+# OpenRouterの代替：各プロバイダーの直接キー
+# OPENAI_API_KEY=your_openai_key
+# GEMINI_API_KEY=your_gemini_key
 
 # オプション：MongoDB永続化を有効化
 # MONGODB_URI=your_mongodb_connection_string
@@ -271,7 +255,6 @@ cp ui/.env.development.example ui/.env
 
 ```env
 VITE_API_URL=http://localhost:8000
-VITE_WS_URL=ws://localhost:8000
 VITE_GOOGLE_MAPS_API_KEY=your_google_maps_api_key_here
 ```
 
@@ -315,6 +298,10 @@ npm run dev
 
 ## 使用方法
 
+### モデルの選択
+
+アプリ右上のモデルボタンをクリックすると**設定**パネルが開きます。ここではOpenRouterキーを貼り付けたり（キーはブラウザにのみ保存され、各調査リクエストと一緒に送信されます）、OpenRouterのモデルカタログをプロバイダー別にロゴ付きで検索・絞り込みできます。選択したモデルは調査パイプラインのすべてのステップで使用されます。OpenRouterキーがない場合、バックエンドは`OPENAI_API_KEY`にフォールバックします（`GEMINI_API_KEY`が設定されていれば要約生成にGeminiを使用）。
+
 ### ローカル開発
 
 1. バックエンドサーバーを起動（オプションを選択）：
@@ -338,7 +325,6 @@ npm run dev
 
    バックエンドは以下で利用可能：
    - APIエンドポイント：`http://localhost:8000`
-   - WebSocketエンドポイント：`ws://localhost:8000/research/ws/{job_id}`
 
 2. フロントエンド開発サーバーを起動：
    ```bash
@@ -353,25 +339,6 @@ npm run dev
 ### デプロイメントオプション
 
 アプリケーションは様々なクラウドプラットフォームにデプロイできます。一般的なオプションをいくつか紹介します：
-
-#### AWS Elastic Beanstalk
-
-1. EB CLIをインストール：
-   ```bash
-   pip install awsebcli
-   ```
-
-2. EBアプリケーションを初期化：
-   ```bash
-   eb init -p python-3.11 tavily-research
-   ```
-
-3. 作成・デプロイ：
-   ```bash
-   eb create tavily-research-prod
-   ```
-
-#### その他のデプロイメントオプション
 
 - **Docker**：アプリケーションにはコンテナ化デプロイメント用のDockerfileが含まれています
 - **Heroku**：PythonビルドパックでGitHubから直接デプロイ
@@ -389,9 +356,19 @@ npm run dev
 
 ## ライセンス
 
-このプロジェクトはMITライセンスの下でライセンスされています - 詳細は[LICENSE](LICENSE)ファイルを参照してください。
+このプロジェクトはApache License 2.0の下でライセンスされています - 詳細は[LICENSE](LICENSE)ファイルを参照してください。
 
 ## 謝辞
 
 - 検索APIを提供する[Tavily](https://tavily.com/)
 - その他すべてのオープンソースライブラリとその貢献者
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=guy-hartstein%2Fcompany-research-agent&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&theme=dark&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=guy-hartstein/company-research-agent&type=date&legend=top-left&sealed_token=rVZ57B-p9qQLLTRRBDp35rtvlnI4AXK1HGSdEKraUS5xKABI__fDDwbOQ4DFxHDbSg5kT5whU7PRExyQTS9q2w-f_eICUpXxRSnQc9iUyggTJ3DFpFLrB6BrvfoLkprVCxCQhFyO6So8KZJ24DxC0_7OPdgg5jK3JPyXYmbRa8Zt91A-g90ua2UgtvBA" />
+ </picture>
+</a>

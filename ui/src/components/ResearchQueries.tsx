@@ -1,21 +1,32 @@
-import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
-import { ResearchQueriesProps } from '../types';
+import type { ResearchQueriesProps } from '../types';
+import { fadeInAnimation } from '../styles';
+import { useSmoothText } from '../hooks/useSmooth';
 
-const ResearchQueries: React.FC<ResearchQueriesProps> = ({
+const QueryItem = ({ text, isStreaming }: { text: string; isStreaming: boolean }) => {
+  const { text: visibleText, isRevealing } = useSmoothText(text);
+  const showCursor = isStreaming || isRevealing;
+  return (
+    <div className={`backdrop-filter backdrop-blur-lg bg-white/80 border rounded-lg p-2 transition-colors duration-500 ${showCursor ? 'border-[#2677FF]/30' : 'border-gray-200'}`}>
+      <span className="text-gray-600">{visibleText}</span>
+      {showCursor && <span className="animate-pulse ml-1 text-[#8FBCFA]">|</span>}
+    </div>
+  );
+};
+
+const ResearchQueries = ({
   queries,
   streamingQueries,
   isExpanded,
   onToggleExpand,
   isResetting,
   glassStyle
-}) => {
+}: ResearchQueriesProps) => {
   const glassCardStyle = `${glassStyle} rounded-2xl p-6`;
-  const fadeInAnimation = "transition-all duration-300 ease-in-out";
 
   return (
     <div 
-      className={`${glassCardStyle} ${fadeInAnimation} ${isResetting ? 'opacity-0 transform -translate-y-4' : 'opacity-100 transform translate-y-0'} font-['DM_Sans']`}
+      className={`${glassCardStyle} ${fadeInAnimation.fadeIn} ${isResetting ? 'opacity-0 transform -translate-y-4' : 'opacity-100 transform translate-y-0'} font-sans`}
     >
       <div 
         className="flex items-center justify-between cursor-pointer"
@@ -43,22 +54,20 @@ const ResearchQueries: React.FC<ResearchQueriesProps> = ({
                 {category.charAt(0).toUpperCase() + category.slice(1)} Queries
               </h3>
               <div className="space-y-2">
-                {/* Show streaming queries first */}
-                {Object.entries(streamingQueries)
-                  .filter(([key]) => key.startsWith(category))
-                  .map(([key, query]) => (
-                    <div key={key} className="backdrop-filter backdrop-blur-lg bg-white/80 border border-[#468BFF]/30 rounded-lg p-2">
-                      <span className="text-gray-600">{query.text}</span>
-                      <span className="animate-pulse ml-1 text-[#8FBCFA]">|</span>
-                    </div>
-                  ))}
-                {/* Then show completed queries */}
-                {queries
-                  .filter((q) => q.category.startsWith(category))
-                  .map((query, idx) => (
-                    <div key={idx} className="backdrop-filter backdrop-blur-lg bg-white/80 border border-gray-200 rounded-lg p-2">
-                      <span className="text-gray-600">{query.text}</span>
-                    </div>
+                {/* Streaming and completed queries share a key per query number, so a query
+                    keeps its place and its reveal animation when it finishes streaming */}
+                {[
+                  ...queries
+                    .filter((q) => q.category.startsWith(category))
+                    .map((q) => ({ number: q.number, text: q.text, isStreaming: false })),
+                  ...Object.values(streamingQueries)
+                    .filter((q) => q.category.startsWith(category))
+                    .filter((q) => !queries.some((done) => done.category === q.category && done.number === q.number))
+                    .map((q) => ({ number: q.number, text: q.text, isStreaming: true })),
+                ]
+                  .sort((a, b) => a.number - b.number)
+                  .map((query) => (
+                    <QueryItem key={`${category}-${query.number}`} text={query.text} isStreaming={query.isStreaming} />
                   ))}
               </div>
             </div>

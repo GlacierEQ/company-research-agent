@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { MapPin } from 'lucide-react';
 
 interface LocationInputProps {
@@ -14,98 +14,7 @@ declare global {
   }
 }
 
-// Global state to track script loading
-let isScriptLoaded = false;
-let isScriptLoading = false;
-let scriptLoadPromise: Promise<void> | null = null;
-
-const loadGoogleMapsScript = (): Promise<void> => {
-  // If already loaded, return resolved promise
-  if (isScriptLoaded && window.google?.maps?.places) {
-    return Promise.resolve();
-  }
-
-  // If already loading, return existing promise
-  if (isScriptLoading && scriptLoadPromise) {
-    return scriptLoadPromise;
-  }
-
-  // Check if script is already in the document
-  const existingScript = document.querySelector('script[src*="maps.googleapis.com/maps/api/js"]');
-  if (existingScript && window.google?.maps?.places) {
-    isScriptLoaded = true;
-    return Promise.resolve();
-  }
-
-  isScriptLoading = true;
-  scriptLoadPromise = new Promise<void>((resolve, reject) => {
-  // If API is already available, resolve immediately
-    if (window.google?.maps?.places) {
-      isScriptLoaded = true;
-      isScriptLoading = false;
-      resolve();
-      return;
-    }
-
-    // Define the callback function
-    window.initGoogleMapsCallback = () => {
-      isScriptLoaded = true;
-      isScriptLoading = false;
-      resolve();
-    };
-
-    // Create script element only if it doesn't exist
-    if (!existingScript) {
-      const script = document.createElement('script');
-      const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
-
-      if (!apiKey) {
-        console.error('Google Maps API key is not defined. Please set VITE_GOOGLE_MAPS_API_KEY in your environment variables.');
-        isScriptLoading = false;
-        reject(new Error('Google Maps API key is not defined'));
-        return;
-      }
-
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&loading=async&callback=initGoogleMapsCallback`;
-      script.async = true;
-      script.defer = true;
-
-      // Handle errors
-      script.onerror = (error) => {
-        console.error('Error loading Google Maps script:', error);
-        isScriptLoading = false;
-        scriptLoadPromise = null;
-        reject(error);
-      };
-
-      // Append to document
-      document.head.appendChild(script);
-    } else {
-      // Script exists but API might not be ready yet
-      const checkInterval = setInterval(() => {
-        if (window.google?.maps?.places) {
-          isScriptLoaded = true;
-          isScriptLoading = false;
-          clearInterval(checkInterval);
-          resolve();
-        }
-      }, 100);
-
-      // Clear interval after 10 seconds to prevent infinite checking
-      setTimeout(() => {
-        clearInterval(checkInterval);
-        if (!isScriptLoaded) {
-          isScriptLoading = false;
-          reject(new Error('Google Maps API failed to load within timeout'));
-        }
-      }, 10000);
-    }
-  });
-
-  return scriptLoadPromise;
-};
-
-const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, className }) => {
+const LocationInput = ({ value, onChange, className }: LocationInputProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
   const autocompleteElementRef = useRef<any>(null);
   const [isApiLoaded, setIsApiLoaded] = useState(false);
@@ -119,12 +28,62 @@ const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, classNam
 
   // Load the Google Maps API
   useEffect(() => {
+    const loadGoogleMapsScript = (): Promise<void> => {
+      return new Promise((resolve, reject) => {
+        // Check if API key is available
+        const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY;
+        if (!apiKey) {
+          console.warn('Google Maps API key not configured. Location autocomplete disabled.');
+          reject(new Error('Google Maps API key not configured'));
+          return;
+        }
+
+        // Check if already loaded
+        if (window.google?.maps?.places) {
+          resolve();
+          return;
+        }
+
+        // Check if script is already being loaded
+        if (document.querySelector('script[src*="maps.googleapis.com"]')) {
+          const checkLoaded = setInterval(() => {
+            if (window.google?.maps?.places) {
+              clearInterval(checkLoaded);
+              resolve();
+            }
+          }, 100);
+          setTimeout(() => {
+            clearInterval(checkLoaded);
+            reject(new Error('Timeout loading Google Maps'));
+          }, 10000);
+          return;
+        }
+
+        // Create callback
+        window.initGoogleMapsCallback = () => {
+          resolve();
+        };
+
+        // Load script
+        const script = document.createElement('script');
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places&callback=initGoogleMapsCallback`;
+        script.async = true;
+        script.defer = true;
+        script.onerror = () => reject(new Error('Failed to load Google Maps script'));
+        document.head.appendChild(script);
+      });
+    };
+
     const loadApi = async () => {
       try {
         await loadGoogleMapsScript();
         setIsApiLoaded(true);
       } catch (error) {
-        console.error('Failed to load Google Maps API:', error);
+        console.warn('Google Maps autocomplete not available:', error instanceof Error ? error.message : error);
+        // Gracefully degrade to regular text input
+        if (inputRef.current) {
+          inputRef.current.style.display = '';
+        }
       }
     };
 
@@ -192,7 +151,7 @@ const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, classNam
           border: 1px solid rgba(70, 139, 255, 0.1) !important;
           border-radius: 0.75rem !important;
           margin-top: 0.5rem !important;
-          font-family: "Noto Sans", sans-serif !important;
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
           overflow: hidden !important;
           box-shadow: none !important;
         }
@@ -231,7 +190,7 @@ const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, classNam
         /* Style for the new PlaceAutocompleteElement */
         gmp-place-autocomplete {
           width: 100% !important;
-          --gmp-place-autocomplete-font-family: "DM Sans", sans-serif !important;
+          --gmp-place-autocomplete-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
         }
       `;
       document.head.appendChild(style);
@@ -267,10 +226,10 @@ const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, classNam
 
   return (
     <div className="relative group">
-      <div className="absolute inset-0 bg-gradient-to-r from-gray-50/0 via-gray-100/50 to-gray-50/0 opacity-0 group-hover:opacity-100 transition-opacity duration-500 rounded-lg"></div>
-      <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 stroke-[#468BFF] transition-all duration-200 group-hover:stroke-[#8FBCFA] z-10" strokeWidth={1.5} />
+      <MapPin className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 stroke-[#2677FF] transition-all duration-200 group-hover:stroke-[#8FBCFA] z-10" strokeWidth={1.5} />
       <input
         ref={inputRef}
+        id="companyHq"
         type="text"
         value={value}
         onChange={handleInputChange}
@@ -279,7 +238,7 @@ const LocationInput: React.FC<LocationInputProps> = ({ value, onChange, classNam
             e.preventDefault();
           }
         }}
-        className={`${className} !font-['DM_Sans']`}
+        className={`${className} !font-sans`}
         placeholder="City, Country"
       />
     </div>
